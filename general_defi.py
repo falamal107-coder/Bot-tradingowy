@@ -59,6 +59,7 @@ stan_wyroczni = ZarzadcaStanu(PLIK_WYROCZNI, 2.0, {})
 
 context_zmq = zmq.Context()
 pub_rozkazy = context_zmq.socket(zmq.PUB)
+pub_rozkazy.setsockopt(zmq.LINGER, 0)
 pub_rozkazy.bind("tcp://127.0.0.1:5557")
 
 model_ml = None

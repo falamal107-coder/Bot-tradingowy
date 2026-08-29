@@ -23,6 +23,7 @@ from sklearn.metrics import balanced_accuracy_score
 from sklearn.cluster import KMeans
 from dotenv import load_dotenv
 from utils import wczytaj_json, zapisz_json_atomic, FOLDER_RAM, setup_logger, ZarzadcaStanu
+from requests.adapters import HTTPAdapter
 
 warnings.filterwarnings("ignore", category=UserWarning)
 warnings.filterwarnings("ignore", category=UserWarning, module="sklearn.cluster")
@@ -84,6 +85,10 @@ ML_INTERWAL = 1800
 ml_lock = threading.Lock()
 HEADERS = {'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0'}
 
+_http_session = requests.Session()
+_http_adapter = HTTPAdapter(pool_connections=10, pool_maxsize=10)
+_http_session.mount('https://', _http_adapter)
+
 SOL_USDC_POOL = "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUv4wjbMA22ceJ" 
 
 miner_info = {'aktywnosc': 'Inicjalizacja...', 'total': 0, 'aktualny': 0, 'symbol': '', 'doradca': 'Brak danych Weteranów w archiwum.'}
@@ -94,7 +99,7 @@ def pobierz_ohlcv_defi(pool_address, timeframe='minute', limit=100, before_times
         if before_timestamp:
             url += f"&before_timestamp={int(before_timestamp)}"
         
-        odpowiedz = requests.get(url, headers=HEADERS, timeout=10)
+        odpowiedz = _http_session.get(url, headers=HEADERS, timeout=10)
         if odpowiedz.status_code != 200:
             return None
         

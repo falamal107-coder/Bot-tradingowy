@@ -12,6 +12,10 @@ try:
         sys.stdout.reconfigure(encoding='utf-8')
 except Exception: pass
 
+_http_session = requests.Session()
+_http_adapter = HTTPAdapter(pool_connections=10, pool_maxsize=10)
+_http_session.mount('https://', _http_adapter)
+
 # ============================================================
 # 🔫 SNAJPER V61.1.0 | SOLANA DEFI EDITION (LIVE CLOCK ⏱️)
 # ============================================================
@@ -183,14 +187,14 @@ def pobierz_cene_jupiter(symbol):
     try:
         headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
         url_v2 = f"https://api.jup.ag/price/v2?ids={symbol}"
-        odpowiedz = requests.get(url_v2, headers=headers, timeout=5)
+        odpowiedz = _http_session.get(url_v2, headers=headers, timeout=5)
         if odpowiedz.status_code == 200:
             dane = odpowiedz.json().get('data', {}).get(symbol, {})
             cena = float(dane.get('price', 0))
             if cena > 0: return cena
             
         url_v3 = f"https://api.jup.ag/price/v3?ids={symbol}"
-        odpowiedz_v3 = requests.get(url_v3, headers=headers, timeout=5)
+        odpowiedz_v3 = _http_session.get(url_v3, headers=headers, timeout=5)
         if odpowiedz_v3.status_code == 200:
             dane = odpowiedz_v3.json().get(symbol, {})
             cena = float(dane.get('usdPrice', 0))
@@ -440,8 +444,8 @@ def patrol():
     print("\033[96m🔫 SNAJPER DEFI V61.1.0 | LIVE CLOCK ⏱️\033[0m")
     print("-" * 65)
     ctx = zmq.Context()
-    sub_analityk = ctx.socket(zmq.SUB); sub_analityk.connect("tcp://127.0.0.1:5556"); sub_analityk.setsockopt_string(zmq.SUBSCRIBE, "")
-    sub_general = ctx.socket(zmq.SUB); sub_general.connect("tcp://127.0.0.1:5557"); sub_general.setsockopt_string(zmq.SUBSCRIBE, "")
+    sub_analityk = ctx.socket(zmq.SUB); sub_analityk.setsockopt(zmq.LINGER, 0); sub_analityk.connect("tcp://127.0.0.1:5556"); sub_analityk.setsockopt_string(zmq.SUBSCRIBE, "")
+    sub_general = ctx.socket(zmq.SUB); sub_general.setsockopt(zmq.LINGER, 0); sub_general.connect("tcp://127.0.0.1:5557"); sub_general.setsockopt_string(zmq.SUBSCRIBE, "")
     
     spinner = itertools.cycle(['|', '/', '-', '\\'])
 
@@ -456,20 +460,20 @@ def patrol():
                 sys.stdout.flush()
 
             try:
-                rozkazy_zmq = sub_general.recv_json(flags=zmq.NOBLOCK)
-                for r in rozkazy_zmq: sprzedawaj(r)
+                while True:
+                    rozkazy_zmq = sub_general.recv_json(flags=zmq.NOBLOCK)
+                    for r in rozkazy_zmq: sprzedawaj(r)
             except zmq.Again: pass
             
             rozkazy_wejsciowe = stan_rozkazow.pobierz()
             for r in rozkazy_wejsciowe:
                 if r.get('status') == 'NEW': sprzedawaj(r)
                 
-            sig_zmq = None
-            try: sig_zmq = sub_analityk.recv_json(flags=zmq.NOBLOCK)
+            try:
+                while True:
+                    sig_zmq = sub_analityk.recv_json(flags=zmq.NOBLOCK)
+                    for s in (sig_zmq if isinstance(sig_zmq, list) else [sig_zmq]): kupuj(s)
             except zmq.Again: pass
-            
-            if sig_zmq:
-                for s in (sig_zmq if isinstance(sig_zmq, list) else [sig_zmq]): kupuj(s)
             
             time.sleep(1) # Oddech 1 sekunda dla ładnej animacji zegara
         except Exception: time.sleep(2)
