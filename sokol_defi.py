@@ -4,6 +4,7 @@ import numpy as np
 from datetime import datetime
 from utils import zapisz_json_atomic, wczytaj_json, setup_logger, FOLDER_RAM
 import zmq
+from requests.adapters import HTTPAdapter
 
 # ============================================================
 # 🦅 SOKÓŁ V71.4 | LIVE COUNTER + OHLCV ENGINE 🚀 (POPRAWKA MINT 🎯)
@@ -23,9 +24,14 @@ log = setup_logger('SOKOL', PLIK_LOGU)
 
 context_zmq = zmq.Context()
 publisher = context_zmq.socket(zmq.PUB)
+publisher.setsockopt(zmq.LINGER, 0)
 publisher.bind("tcp://127.0.0.1:5555")
 
 HEADERS = {'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0'}
+
+_http_session = requests.Session()
+_http_adapter = HTTPAdapter(pool_connections=10, pool_maxsize=10)
+_http_session.mount('https://', _http_adapter)
 
 katalog_wskaznikow = {}
 adresy_do_sledzenia = []
@@ -128,7 +134,7 @@ def watek_silnika_ohlcv():
                         limit_zapyta = max(2, brakujace_minuty + 2) 
                 
                 url = f"https://api.geckoterminal.com/api/v2/networks/solana/pools/{addr}/ohlcv/minute?limit={limit_zapyta}"
-                r = requests.get(url, headers=HEADERS, timeout=5)
+                r = _http_session.get(url, headers=HEADERS, timeout=5)
                 
                 if r.status_code == 200:
                     nowe_swiece = r.json().get('data', {}).get('attributes', {}).get('ohlcv_list', [])
@@ -168,7 +174,7 @@ def pobierz_masowy_radar():
     mints = ["So11111111111111111111111111111111111111112", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"]
     for mint in mints:
         try:
-            r = requests.get(f"https://api.dexscreener.com/latest/dex/tokens/{mint}", headers=HEADERS, timeout=5)
+            r = _http_session.get(f"https://api.dexscreener.com/latest/dex/tokens/{mint}", headers=HEADERS, timeout=5)
             if r.status_code == 200:
                 for p in r.json().get('pairs', []):
                     if p.get('dexId') in ['raydium', 'orca', 'meteora']:
@@ -197,7 +203,7 @@ def zbadaj_rynek_hft():
             results = []
             for i in range(0, len(adresy_do_sledzenia), 30):
                 url = f"https://api.dexscreener.com/latest/dex/pairs/solana/{','.join(adresy_do_sledzenia[i:i+30])}"
-                r = requests.get(url, headers=HEADERS, timeout=5)
+                r = _http_session.get(url, headers=HEADERS, timeout=5)
                 
                 if r.status_code == 200:
                     adjust_throttle(True)
