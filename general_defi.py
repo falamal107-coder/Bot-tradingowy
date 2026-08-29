@@ -64,8 +64,8 @@ pub_rozkazy.bind("tcp://127.0.0.1:5557")
 model_ml = None
 ostatni_czas_modelu = 0
 
-SUSTAIN_CACHE = {} 
-SL_COOLDOWN_CACHE = {} 
+SUSTAIN_CACHE: dict = {}
+SL_COOLDOWN_CACHE: dict = {}
 CENY_CACHE = {}
 
 def dodaj_do_kwarantanny(symbol):
@@ -81,15 +81,19 @@ def zaladuj_model_ai():
             if czas_mod > ostatni_czas_modelu:
                 model_ml = joblib.load(PLIK_ML_MODEL_BIN)
                 ostatni_czas_modelu = czas_mod
-    except Exception as e: pass
+    except Exception as e:
+        pass
 
 async def serce_generala():
     while True:
         try:
-            if not os.path.exists(PLIK_LOGU): open(PLIK_LOGU, 'a').close()
+            if not os.path.exists(PLIK_LOGU):
+                open(PLIK_LOGU, 'a').close()
             os.utime(PLIK_LOGU, None)
-            if os.path.exists(PLIK_ROZKAZOW): os.utime(PLIK_ROZKAZOW, None)
-        except Exception: pass
+            if os.path.exists(PLIK_ROZKAZOW):
+                os.utime(PLIK_ROZKAZOW, None)
+        except Exception:
+            pass
         await asyncio.sleep(5)
 
 def pobierz_rozkazy_obronne():
@@ -107,16 +111,20 @@ def zapisz_rozkaz(symbol: str, powod: str, aktualny_score: float = 0.0, max_spad
         "symbol": symbol, "akcja": "SELL", "status": "NEW", "powod": powod, 
         "ts": time.time(), "score": aktualny_score, "max_spadek": max_spadek, "max_zysk": max_zysk
     }
-    try: pub_rozkazy.send_json([rozkaz])
-    except Exception: pass
-    
+    try:
+        pub_rozkazy.send_json([rozkaz])
+    except Exception:
+        pass
+
     rozkazy = stan_rozkazow.pobierz()
-    if any(r['symbol'] == symbol and r['status'] == 'NEW' for r in rozkazy): return
+    if any(r['symbol'] == symbol and r['status'] == 'NEW' for r in rozkazy):
+        return
     rozkazy.append(rozkaz)
     stan_rozkazow.aktualizuj(rozkazy)
 
 def oblicz_zysk_netto(cena_aktualna, cena_kupna, kierunek):
-    if cena_kupna <= 0: return 0.0
+    if cena_kupna <= 0:
+        return 0.0
     if kierunek == 'SHORT':
         z = ((cena_kupna - cena_aktualna) / cena_kupna) * 100
     else:
@@ -124,62 +132,77 @@ def oblicz_zysk_netto(cena_aktualna, cena_kupna, kierunek):
     return z - (PROWIZJA_PROC * 100)
 
 def ocena_taktyczna(symbol, zysk_netto, max_zysk, tryb_kryzysowy, dynamiczny_sl, mnoznik_smyczy, biegi, progi_wejscia, ai_prob, kierunek, score, matryca_percentyli, tryb_taktyczny=None, cel_tp=0.60, prawd_przyszlosci=0.50, ewakuacja_vacuum=False, wymus_rotacje=False, wymus_zombie=False, wiek_s=0.0):
-    if score >= 100: b_score = 100
-    elif score <= -100: b_score = -100
-    else: b_score = 10 * int(score / 10)
-        
+    if score >= 100:
+        b_score = 100
+    elif score <= -100:
+        b_score = -100
+    else:
+        b_score = 10 * int(score / 10)
+
     koszyk_key = f"{kierunek}_{b_score}"
-    
+
     twardy_sl = dynamiczny_sl
     trigger_smyczy = 1.50 
     odleglosc_smyczy = 0.50 * mnoznik_smyczy
-    
+
     if matryca_percentyli and koszyk_key in matryca_percentyli:
         ustawienia = matryca_percentyli[koszyk_key]
         twardy_sl = ustawienia.get("sl", dynamiczny_sl)
         trigger_smyczy = ustawienia.get("trigger", trigger_smyczy)
         odleglosc_smyczy = ustawienia.get("trail", 0.50) * mnoznik_smyczy
 
-    if wymus_zombie: return "SELL", f"🧟 ZOMBIE TRADE (Przeterminowanie) ({zysk_netto:+.2f}%)"
-    if wymus_rotacje: return "SELL", f"🔄 ROTACJA KAPITAŁU (Brak płynności) ({zysk_netto:+.2f}%)"
-    if zysk_netto <= twardy_sl: return "SELL", f"🔻 STOP LOSS ({zysk_netto:+.2f}%)"
-    if tryb_kryzysowy and max_zysk > 0.3 and (max_zysk - zysk_netto) >= 0.15: return "SELL", f"🚨 EWAKUACJA! (Max: {max_zysk:.2f}%)"
+    if wymus_zombie:
+        return "SELL", f"🧟 ZOMBIE TRADE (Przeterminowanie) ({zysk_netto:+.2f}%)"
+    if wymus_rotacje:
+        return "SELL", f"🔄 ROTACJA KAPITAŁU (Brak płynności) ({zysk_netto:+.2f}%)"
+    if zysk_netto <= twardy_sl:
+        return "SELL", f"🔻 STOP LOSS ({zysk_netto:+.2f}%)"
+    if tryb_kryzysowy and max_zysk > 0.3 and (max_zysk - zysk_netto) >= 0.15:
+        return "SELL", f"🚨 EWAKUACJA! (Max: {max_zysk:.2f}%)"
 
-    if kierunek == 'LONG' and prawd_przyszlosci > 0.65 and zysk_netto > 0.0: return "HOLD", f"🔮 MONTE CARLO: WZROST ({zysk_netto:+.2f}%) | Prawd: {prawd_przyszlosci*100:.0f}%"
+    if kierunek == 'LONG' and prawd_przyszlosci > 0.65 and zysk_netto > 0.0:
+        return "HOLD", f"🔮 MONTE CARLO: WZROST ({zysk_netto:+.2f}%) | Prawd: {prawd_przyszlosci*100:.0f}%"
 
     if tryb_taktyczny == 'HIT_AND_RUN':
         if max_zysk >= cel_tp:
             ciasna_smycz = 0.30 * mnoznik_smyczy
             punkt_odciecia = max(0.15, max_zysk - ciasna_smycz)
-            if zysk_netto <= punkt_odciecia: return "SELL", f"💎 TRAILING SCALP ({punkt_odciecia:+.2f}%) | Zjazd z: {max_zysk:.2f}%"
+            if zysk_netto <= punkt_odciecia:
+                return "SELL", f"💎 TRAILING SCALP ({punkt_odciecia:+.2f}%) | Zjazd z: {max_zysk:.2f}%"
             return "HOLD", f"📈 SMYCZ SCALP | Max: {max_zysk:.2f}% | Ścina na: {punkt_odciecia:.2f}%"
 
-        if max_zysk >= (cel_tp * 0.70) and zysk_netto <= 0.10: return "SELL", f"💰 B/E OCHRONA ({zysk_netto:+.2f}%) | Zjazd z: {max_zysk:.2f}%"
-        
+        if max_zysk >= (cel_tp * 0.70) and zysk_netto <= 0.10:
+            return "SELL", f"💰 B/E OCHRONA ({zysk_netto:+.2f}%) | Zjazd z: {max_zysk:.2f}%"
+
         ai_info = f" | 🧠 AI({ai_prob*100:.0f}%)" if ai_prob else ""
         return "HOLD", f"🎯 ŁOWCA ({zysk_netto:+.2f}%) | Cel: {cel_tp:.2f}%{ai_info}"
 
     dynamiczny_trigger = max(0.70, cel_tp * 1.5)
-    if trigger_smyczy == 1.50: trigger_smyczy = dynamiczny_trigger
+    if trigger_smyczy == 1.50:
+        trigger_smyczy = dynamiczny_trigger
 
     if max_zysk >= trigger_smyczy:
         punkt_odciecia = max(0.15, max_zysk - odleglosc_smyczy)
-        if zysk_netto <= punkt_odciecia: return "SELL", f"💎 TRAILING STOP ({punkt_odciecia:+.2f}%) | Zjazd z: {max_zysk:.2f}%"
+        if zysk_netto <= punkt_odciecia:
+            return "SELL", f"💎 TRAILING STOP ({punkt_odciecia:+.2f}%) | Zjazd z: {max_zysk:.2f}%"
         return "HOLD", f"📈 SMYCZ AKTYWNA | Max: {max_zysk:.2f}% | Ścina na: {punkt_odciecia:.2f}%"
 
     prog_be = max(0.40, cel_tp)
-    if max_zysk >= prog_be and zysk_netto <= 0.15: return "SELL", f"💰 B/E POŚCIG ({zysk_netto:+.2f}%) | Zjazd z: {max_zysk:.2f}%"
-    if max_zysk >= 0.70 and zysk_netto <= 0.10: return "SELL", f"💰 B/E OCHRONA ({zysk_netto:+.2f}%) | Zjazd z: {max_zysk:.2f}%"
+    if max_zysk >= prog_be and zysk_netto <= 0.15:
+        return "SELL", f"💰 B/E POŚCIG ({zysk_netto:+.2f}%) | Zjazd z: {max_zysk:.2f}%"
+    if max_zysk >= 0.70 and zysk_netto <= 0.10:
+        return "SELL", f"💰 B/E OCHRONA ({zysk_netto:+.2f}%) | Zjazd z: {max_zysk:.2f}%"
 
     ai_info = f" | 🧠 AI({ai_prob*100:.0f}%)" if ai_prob else ""
     return "HOLD", f"🛡️ POŚCIG ({zysk_netto:+.2f}%) | Cel Smyczy: {trigger_smyczy:.2f}%{ai_info}"
 
 async def pobierz_ceny_jupiter(symbole):
-    if not symbole: return {}
+    if not symbole:
+        return {}
     try:
         headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
         loop = asyncio.get_running_loop()
-        
+
         try:
             url_v2 = f"https://api.jup.ag/price/v2?ids={','.join(symbole)}"
             odpowiedz = await loop.run_in_executor(None, lambda: requests.get(url_v2, headers=headers, timeout=5))
@@ -188,10 +211,13 @@ async def pobierz_ceny_jupiter(symbole):
                 wyniki = {}
                 for sym, info in dane.items():
                     cena = float(info.get('price', 0))
-                    if cena > 0: wyniki[sym] = cena
-                if wyniki: return wyniki
-        except Exception: pass
-        
+                    if cena > 0:
+                        wyniki[sym] = cena
+                if wyniki:
+                    return wyniki
+        except Exception:
+            pass
+
         url_v3 = f"https://api.jup.ag/price/v3?ids={','.join(symbole)}"
         odpowiedz_v3 = await loop.run_in_executor(None, lambda: requests.get(url_v3, headers=headers, timeout=5))
         if odpowiedz_v3.status_code == 200:
@@ -199,22 +225,24 @@ async def pobierz_ceny_jupiter(symbole):
             wyniki = {}
             for sym in symbole:
                 cena = float(dane.get(sym, {}).get('usdPrice', 0))
-                if cena > 0: wyniki[sym] = cena
+                if cena > 0:
+                    wyniki[sym] = cena
             return wyniki
-            
+
         return {}
-    except Exception: return {}
+    except Exception:
+        return {}
 
 async def patrol_ws():
-    global SUSTAIN_CACHE, SL_COOLDOWN_CACHE, CENY_CACHE
-    
+
+
     os.system('clear')
     print("\033[93m┌──────────────────────────────────────────────────────────────┐\033[0m")
     print("\033[93m│ GENERAŁ DEFI V61.0.7 SMART | FLASH SCALP DELETED 🗑️          │\033[0m")
     print("\033[93m└──────────────────────────────────────────────────────────────┘\033[0m")
     await asyncio.sleep(2)
     os.system('clear')
-    
+
     spinner = itertools.cycle(['|', '/', '-', '\\'])
 
     while True:
@@ -223,18 +251,18 @@ async def patrol_ws():
             pozycje = stan_cen_zakupu.pobierz()
             symbole = list(pozycje.keys())
             obecny_czas = time.time()
-            
+
             # 🧹 GHOST ORDER FIX: Czyścimy rozkazy, jeśli pozycja nie jest już aktywna
             aktualne_rozkazy = stan_rozkazow.pobierz()
             aktywne_sym = set(pozycje.keys())
             oczyszczone_rozkazy = [r for r in aktualne_rozkazy if r.get('symbol') in aktywne_sym and (obecny_czas - r.get('ts', 0)) < 300]
-            
+
             if len(oczyszczone_rozkazy) != len(aktualne_rozkazy):
                 stan_rozkazow.aktualizuj(oczyszczone_rozkazy)
                 aktualne_rozkazy = oczyszczone_rozkazy
-                
+
             rozkazy_w_toku = [r.get('symbol') for r in aktualne_rozkazy if isinstance(r, dict) and r.get('status') == 'NEW']
-            
+
             if not symbole:
                 out = "\033[H\033[93m┌──────────────────────────────────────────────────────────────┐\033[0m\033[K\n"
                 out += f"\033[93m│ GENERAŁ DEFI V61.0.7 SMART | {next(spinner)} | {datetime.now().strftime('%H:%M:%S'):<27} │\033[0m\033[K\n"
@@ -246,17 +274,19 @@ async def patrol_ws():
                 continue
 
             nowe_ceny = await pobierz_ceny_jupiter(symbole)
-            if nowe_ceny: CENY_CACHE.update(nowe_ceny)
-                
+            if nowe_ceny:
+                CENY_CACHE.update(nowe_ceny)
+
             pamiec_szczytow = stan_szczytow.pobierz()
             pamiec_dolkow = stan_dolkow.pobierz()
             pamiec_ewakuacji = stan_ewakuacji.pobierz()
             bunt_dane = stan_buntu.pobierz()
             dane_sokola = stan_sygnalow_sokola.pobierz()
-            
-            if isinstance(dane_sokola, dict): dane_sokola = [dane_sokola]
+
+            if isinstance(dane_sokola, dict):
+                dane_sokola = [dane_sokola]
             cechy_sokola = {s.get('symbol'): s.get('features') for s in dane_sokola if isinstance(s, dict) and s.get('symbol')}
-            
+
             sentyment_sek = stan_sentymentu.pobierz()
             ominiete_dane = stan_ominietych.pobierz()
 
@@ -275,15 +305,22 @@ async def patrol_ws():
 
             zmieniono_pamiec = False
             aktywne = set(pozycje.keys())
-            
+
             for s in list(pamiec_szczytow.keys()):
-                if s not in aktywne: del pamiec_szczytow[s]; zmieniono_pamiec = True
+                if s not in aktywne:
+                    del pamiec_szczytow[s]
+                    zmieniono_pamiec = True
             for s in list(pamiec_dolkow.keys()):
-                if s not in aktywne: del pamiec_dolkow[s]; zmieniono_pamiec = True
+                if s not in aktywne:
+                    del pamiec_dolkow[s]
+                    zmieniono_pamiec = True
             for s in list(pamiec_ewakuacji.keys()):
-                if s not in aktywne: del pamiec_ewakuacji[s]; zmieniono_pamiec = True
+                if s not in aktywne:
+                    del pamiec_ewakuacji[s]
+                    zmieniono_pamiec = True
             for s in list(SL_COOLDOWN_CACHE.keys()):
-                if s not in aktywne: del SL_COOLDOWN_CACHE[s]
+                if s not in aktywne:
+                    del SL_COOLDOWN_CACHE[s]
 
             liczba_krwawiacych = 0
             ai_sl_str = f"GLOBALNY: {ai_sl_data}%" if not isinstance(ai_sl_data, dict) else f"T:{ai_sl_data.get('tanie', BAZOWY_STOP_LOSS)}% | S:{ai_sl_data.get('srednie', BAZOWY_STOP_LOSS)}%"
@@ -308,7 +345,7 @@ async def patrol_ws():
                 score = float(dane_poz.get('score', 0))
                 ikona = "\033[92m🔥 LONG \033[0m" if kierunek == 'LONG' else "\033[91m🩸 SHORT\033[0m"
                 short_sym = sym[:8] + "..."
-                
+
                 chciwosc = float(profile_monet.get(sym, {}).get('chciwosc', 1.0))
                 prawd_przyszlosci = float(profile_monet.get(sym, {}).get('prawd_przyszlosci', 0.50))
                 mnoznik_info = f" \033[90m[Greed: {chciwosc}x | MC: {prawd_przyszlosci*100:.0f}%]\033[0m"
@@ -321,14 +358,16 @@ async def patrol_ws():
                     continue
 
                 cena_aktualna = CENY_CACHE.get(sym, 0.0)
-                if cena_aktualna <= 0: continue
+                if cena_aktualna <= 0:
+                    continue
 
                 wiek_s = (obecny_czas - float(dane_poz.get('timestamp', dane_poz.get('ts', obecny_czas))))
                 wiek_h = wiek_s / 3600.0
 
                 zysk_realny = oblicz_zysk_netto(cena_aktualna, float(dane_poz['cena']), kierunek)
 
-                if zysk_realny <= ai_rygor_alarm: liczba_krwawiacych += 1
+                if zysk_realny <= ai_rygor_alarm:
+                    liczba_krwawiacych += 1
 
                 max_dotychczas = pamiec_szczytow.get(sym, zysk_realny)
                 if zysk_realny > max_dotychczas or sym not in pamiec_szczytow:
@@ -347,16 +386,21 @@ async def patrol_ws():
 
                 ai_prob = None
                 if model_ml and sym in cechy_sokola:
-                    try: ai_prob = float(model_ml.predict_proba([cechy_sokola[sym]])[0][1])
-                    except Exception: pass
+                    try:
+                        ai_prob = float(model_ml.predict_proba([cechy_sokola[sym]])[0][1])
+                    except Exception:
+                        pass
 
                 vol_24h = float(dane_poz.get('vol_24h_usd', 0.0))
                 lokalny_mnoznik = ai_mnoznik_smyczy
                 if vol_24h > 0:
-                    if vol_24h < 1000000: lokalny_mnoznik *= 0.50 
-                    elif vol_24h < 5000000: lokalny_mnoznik *= 0.75
-                if wiek_h < 0.25 and max_dotychczas > 2.0: lokalny_mnoznik *= 0.80
-                
+                    if vol_24h < 1000000:
+                        lokalny_mnoznik *= 0.50
+                    elif vol_24h < 5000000:
+                        lokalny_mnoznik *= 0.75
+                if wiek_h < 0.25 and max_dotychczas > 2.0:
+                    lokalny_mnoznik *= 0.80
+
                 lokalny_mnoznik = round(max(0.15, lokalny_mnoznik * chciwosc), 2)
                 wymus_odwrot = bunt_dane.get('wymus_odwrot', False)
 
@@ -378,14 +422,16 @@ async def patrol_ws():
                         akcja = "HOLD"
                         decyzja = f"\033[93m⏳ WERYFIKACJA SL ({zysk_realny:+.2f}%) | Czekam...\033[0m"
                 else:
-                    if sym in SL_COOLDOWN_CACHE: del SL_COOLDOWN_CACHE[sym]
+                    if sym in SL_COOLDOWN_CACHE:
+                        del SL_COOLDOWN_CACHE[sym]
 
                 raporty_pozycji += f" ┌─ {ikona} | \033[1m{short_sym:<10}\033[0m \033[{'92m' if zysk_realny >= 0 else '91m'}{zysk_realny:>+7.2f}%\033[0m{mnoznik_info}\033[K\n"
                 raporty_pozycji += f" │ \033[90mMax: {max_dotychczas:>+5.2f}% | Status:\033[0m \033[93m{decyzja}\033[0m\033[K\n"
 
                 if akcja == "SELL":
                     zapisz_rozkaz(sym, decyzja, float(dane_poz.get('score', 0)), min_dotychczas, max_dotychczas)
-                    if "STOP LOSS" in decyzja or "EWAKUACJA" in decyzja or "ZOMBIE" in decyzja: dodaj_do_kwarantanny(sym)
+                    if "STOP LOSS" in decyzja or "EWAKUACJA" in decyzja or "ZOMBIE" in decyzja:
+                        dodaj_do_kwarantanny(sym)
 
             docelowy_rygor = round(min(1.0 + (liczba_krwawiacych * KROK_RYGORU), MAX_RYGOR), 2)
             if aktualny_rygor != docelowy_rygor:
@@ -394,10 +440,11 @@ async def patrol_ws():
                 stan_stanu_rynku.aktualizuj(swiezy_stan)
 
             if bunt_dane.get('wymus_odwrot') and "SOS" in bunt_dane.get('powod', ''):
-                if liczba_krwawiacych == 0: stan_buntu.aktualizuj({})
+                if liczba_krwawiacych == 0:
+                    stan_buntu.aktualizuj({})
 
             out += raporty_pozycji + "\033[J"
-            
+
             if zmieniono_pamiec:
                 stan_szczytow.aktualizuj(pamiec_szczytow)
                 stan_dolkow.aktualizuj(pamiec_dolkow)
@@ -413,8 +460,10 @@ async def patrol_ws():
 
 def main():
     threading.Thread(target=lambda: asyncio.run(serce_generala()), daemon=True).start()
-    try: asyncio.run(patrol_ws())
-    except KeyboardInterrupt: pass
+    try:
+        asyncio.run(patrol_ws())
+    except KeyboardInterrupt:
+        pass
 
 if __name__ == "__main__":
     main()

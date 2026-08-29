@@ -32,36 +32,46 @@ def czy_bardzo_swieza_probka(ts, minuty=30):
                     try:
                         dt = datetime.strptime(ts_str.split('.')[0].replace('/', '-'), fmt)
                         break
-                    except ValueError: continue
-                if dt is None: return False
+                    except ValueError:
+                        continue
+                if dt is None:
+                    return False
             granica = datetime.now() - timedelta(minutes=minuty)
             return dt >= granica
-        except Exception: pass
+        except Exception:
+            pass
     return False
 
 def pobierz_odrzuty_z_archiwum(max_godzin=12):
     wszystkie_odrzuty = []
-    if not os.path.exists(FOLDER_ARCHIWUM): return wszystkie_odrzuty
+    if not os.path.exists(FOLDER_ARCHIWUM):
+        return wszystkie_odrzuty
     teraz = datetime.now()
     limit_czasowy = teraz - timedelta(hours=max_godzin)
 
     try:
         for nazwa_dnia in os.listdir(FOLDER_ARCHIWUM):
             sciezka_dnia = os.path.join(FOLDER_ARCHIWUM, nazwa_dnia)
-            if not os.path.isdir(sciezka_dnia): continue
+            if not os.path.isdir(sciezka_dnia):
+                continue
             for nazwa_godziny in os.listdir(sciezka_dnia):
                 sciezka_godziny = os.path.join(sciezka_dnia, nazwa_godziny)
-                if not os.path.isdir(sciezka_godziny): continue
+                if not os.path.isdir(sciezka_godziny):
+                    continue
                 godzina_str = nazwa_godziny.split('_')[0]
-                try: data_folderu = datetime.strptime(f"{nazwa_dnia} {godzina_str}", "%Y-%m-%d %H")
-                except Exception: continue
-                
+                try:
+                    data_folderu = datetime.strptime(f"{nazwa_dnia} {godzina_str}", "%Y-%m-%d %H")
+                except Exception:
+                    continue
+
                 if data_folderu >= limit_czasowy.replace(minute=0, second=0, microsecond=0):
                     plik_odrzutow = os.path.join(sciezka_godziny, 'odrzuty.json')
                     if os.path.exists(plik_odrzutow):
                         dane = wczytaj_json(plik_odrzutow, domyslny=[])
-                        if isinstance(dane, list): wszystkie_odrzuty.extend(dane)
-    except Exception: pass
+                        if isinstance(dane, list):
+                            wszystkie_odrzuty.extend(dane)
+    except Exception:
+        pass
     return wszystkie_odrzuty
 
 def buduj_profile_rynkowe():
@@ -70,7 +80,7 @@ def buduj_profile_rynkowe():
         surowe_odrzuty = pobierz_odrzuty_z_archiwum(max_godzin=6) 
         baza_optymalizacji = wczytaj_json(PLIK_OPTYMALIZACJI, domyslny={})
         rezimy = stan_rezimu.pobierz()
-        
+
         wszystkie_probki = []
         zakazone_pule = {} 
 
@@ -82,7 +92,7 @@ def buduj_profile_rynkowe():
                     score = float(t.get('score', 0))
                     sym = t['symbol'] 
                     sektor = sym 
-                    
+
                     if zysk <= -1.0: 
                         ostatni_flip = rezimy.get(f"{sektor}_last_flip", 0)
                         if float(ts) > ostatni_flip + 1800: 
@@ -103,7 +113,7 @@ def buduj_profile_rynkowe():
                         'kierunek': str(t.get('kierunek', 'LONG')).upper(),
                         'sukces': 1 if zysk > 0 else 0,
                     })
-                
+
         stan_rezimu.aktualizuj(rezimy)
 
         for o in surowe_odrzuty:
@@ -148,7 +158,7 @@ def buduj_profile_rynkowe():
             inwersja = (tryb_rezimu == "INWERSJA")
             powod = f"🚂 PODĄŻANIE ZA TRENDEM ({powod_rezimu})" if tryb_rezimu == "TREND" else f"🔄 CHAOS/INWERSJA ({powod_rezimu})"
             fail_ratio = 0.0
-            
+
             if stat['long_total'] >= 3:
                 fail_ratio = stat['long_fail'] / stat['long_total']
 

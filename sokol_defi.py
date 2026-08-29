@@ -28,21 +28,23 @@ publisher.bind("tcp://127.0.0.1:5555")
 HEADERS = {'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0'}
 
 katalog_wskaznikow = {}
-adresy_do_sledzenia = []
+adresy_do_sledzenia: list = []
 katalog_surowych_swiec = {} 
 
 def adjust_throttle(success):
     global SLEEP_TIME
-    if success: SLEEP_TIME = max(MIN_SLEEP, SLEEP_TIME - 0.1)
-    else: SLEEP_TIME = min(MAX_SLEEP, SLEEP_TIME + 2.0)
+    if success:
+        SLEEP_TIME = max(MIN_SLEEP, SLEEP_TIME - 0.1)
+    else:
+        SLEEP_TIME = min(MAX_SLEEP, SLEEP_TIME + 2.0)
 
 def oblicz_wskazniki_talib(ohlcv_list):
     if not ohlcv_list or len(ohlcv_list) < 15:
         return None
-        
+
     ohlcv_list = sorted(ohlcv_list, key=lambda x: x[0])
     is_newborn = len(ohlcv_list) < 50
-    
+
     try:
         close_prices = np.array([float(x[4]) for x in ohlcv_list])
         high_prices = np.array([float(x[2]) for x in ohlcv_list])
@@ -53,13 +55,13 @@ def oblicz_wskazniki_talib(ohlcv_list):
         adx = talib.ADX(high_prices, low_prices, close_prices, timeperiod=14)[-1]
         mfi = talib.MFI(high_prices, low_prices, close_prices, volumes, timeperiod=14)[-1]
         roc = talib.ROC(close_prices, timeperiod=14)[-1]
-        
+
         if len(close_prices) >= 35:
             macd, macdsignal, macdhist = talib.MACD(close_prices, fastperiod=12, slowperiod=26, signalperiod=9)
             macd_val = macdhist[-1]
         else:
             macd_val = 0.0
-        
+
         if not is_newborn:
             ema50 = talib.EMA(close_prices, timeperiod=50)[-1]
             odchylenie_1h = ((close_prices[-1] - ema50) / ema50) * 100 if ema50 > 0 else 0.0
@@ -72,7 +74,7 @@ def oblicz_wskazniki_talib(ohlcv_list):
             odchylenie_4h = ((close_prices[-1] - ema200) / ema200) * 100 if ema200 > 0 else 0.0
         else:
             odchylenie_4h = odchylenie_1h
-        
+
         vol_sma = talib.SMA(volumes, timeperiod=10)[-1] if len(volumes) >= 10 else np.mean(volumes)
         div_val = (volumes[-1] / vol_sma) if vol_sma > 0 else 1.0
 
@@ -96,9 +98,9 @@ def oblicz_wskazniki_talib(ohlcv_list):
         return None
 
 def watek_silnika_ohlcv():
-    global katalog_wskaznikow, adresy_do_sledzenia, katalog_surowych_swiec
+    global katalog_surowych_swiec
     print("🦅 Zwiad w tle (OHLCV Engine) uruchomiony...")
-    
+
     if os.path.exists(PLIK_PAMIECI_OHLCV):
         try:
             pamiec = wczytaj_json(PLIK_PAMIECI_OHLCV, domyslny={})
@@ -109,7 +111,8 @@ def watek_silnika_ohlcv():
                     if wskazniki:
                         katalog_wskaznikow[addr] = wskazniki
                 print(f"✅ Bunkier wczytał Pamięć Mięśniową! Gotowe: {len(katalog_wskaznikow)} monet.")
-        except Exception as e: log.error(f"Błąd odczytu pamięci mięśniowej: {e}")
+        except Exception as e:
+            log.error(f"Błąd odczytu pamięci mięśniowej: {e}")
 
     ostatni_zapis_ts = time.time()
 
@@ -118,7 +121,7 @@ def watek_silnika_ohlcv():
         for addr in aktualne_adresy:
             try:
                 obecne_swiece = katalog_surowych_swiec.get(addr, [])
-                
+
                 limit_zapyta = 100
                 if obecne_swiece:
                     ostatni_timestamp = obecne_swiece[-1][0]
@@ -126,40 +129,44 @@ def watek_silnika_ohlcv():
                     brakujace_minuty = int(sekundy_od_ostatniej / 60)
                     if brakujace_minuty < 100:
                         limit_zapyta = max(2, brakujace_minuty + 2) 
-                
+
                 url = f"https://api.geckoterminal.com/api/v2/networks/solana/pools/{addr}/ohlcv/minute?limit={limit_zapyta}"
                 r = requests.get(url, headers=HEADERS, timeout=5)
-                
+
                 if r.status_code == 200:
                     nowe_swiece = r.json().get('data', {}).get('attributes', {}).get('ohlcv_list', [])
                     nowe_swiece.reverse()
-                    
+
                     if not obecne_swiece or limit_zapyta == 100:
                         polaczone_swiece = nowe_swiece
                     else:
                         najstarszy_nowy_ts = nowe_swiece[0][0] if nowe_swiece else 0
                         odfiltrowane_stare = [s for s in obecne_swiece if s[0] < najstarszy_nowy_ts]
                         polaczone_swiece = odfiltrowane_stare + nowe_swiece
-                        
-                        if len(polaczone_swiece) > 200: polaczone_swiece = polaczone_swiece[-200:]
-                    
+
+                        if len(polaczone_swiece) > 200:
+                            polaczone_swiece = polaczone_swiece[-200:]
+
                     katalog_surowych_swiec[addr] = polaczone_swiece
                     wskazniki = oblicz_wskazniki_talib(polaczone_swiece)
                     if wskazniki:
                         katalog_wskaznikow[addr] = wskazniki
-                        
+
                 elif r.status_code == 429:
                     log.warning(f"Ostrzeżenie 429 od GeckoTerminal. Chłodzenie 60s...")
                     time.sleep(60) 
-            except Exception: pass
-            
+            except Exception:
+                pass
+
             if time.time() - ostatni_zapis_ts > 180:
-                try: zapisz_json_atomic(PLIK_PAMIECI_OHLCV, katalog_surowych_swiec)
-                except Exception: pass
+                try:
+                    zapisz_json_atomic(PLIK_PAMIECI_OHLCV, katalog_surowych_swiec)
+                except Exception:
+                    pass
                 ostatni_zapis_ts = time.time()
-                
+
             time.sleep(6.5)
-        
+
         if not aktualne_adresy:
             time.sleep(5)
 
@@ -175,14 +182,15 @@ def pobierz_masowy_radar():
                         addr = p.get('pairAddress')
                         if addr and addr not in unikalne_pule:
                             unikalne_pule[addr] = {'addr': addr, 'vol': float(p.get('volume', {}).get('h24', 0))}
-        except Exception: pass
+        except Exception:
+            pass
     return sorted(unikalne_pule.values(), key=lambda x: x['vol'], reverse=True)[:TOP_PUL_DO_SKANU]
 
 def zbadaj_rynek_hft():
-    global SLEEP_TIME, adresy_do_sledzenia, katalog_wskaznikow
+
     pule = pobierz_masowy_radar()
     adresy_do_sledzenia = [p['addr'] for p in pule]
-    
+
     licznik_tickow = 0
     print(f"🦅 SOKÓŁ V71.4 STARTUJĘ ({len(adresy_do_sledzenia)} PAR)...")
 
@@ -191,14 +199,15 @@ def zbadaj_rynek_hft():
     while True:
         try:
             licznik_tickow += 1
-            if not os.path.exists(PLIK_LOGU): open(PLIK_LOGU, 'a').close()
+            if not os.path.exists(PLIK_LOGU):
+                open(PLIK_LOGU, 'a').close()
             os.utime(PLIK_LOGU, None)
-            
+
             results = []
             for i in range(0, len(adresy_do_sledzenia), 30):
                 url = f"https://api.dexscreener.com/latest/dex/pairs/solana/{','.join(adresy_do_sledzenia[i:i+30])}"
                 r = requests.get(url, headers=HEADERS, timeout=5)
-                
+
                 if r.status_code == 200:
                     adjust_throttle(True)
                     data = r.json().get('pairs', []) if 'pairs' in r.json() else [r.json().get('pair')]
@@ -207,13 +216,13 @@ def zbadaj_rynek_hft():
                         token_mint = p.get('baseToken', {}).get('address', sym) # KRYTYCZNA ZMIANA: Pobranie adresu Tokena!
                         cena = float(p.get('priceUsd', 0))
                         vol = float(p.get('volume', {}).get('h24', 0))
-                        
+
                         wsk_prawdziwe = katalog_wskaznikow.get(sym, {
                             'rsi': 50.0, 'adx': 25.0, 'mfi': 50.0, 'roc': 0.0,
                             'ema_50_odchylenie_proc': 0.0, 'features': [0.1] * 17,
                             'is_newborn': False
                         })
-                        
+
                         results.append({
                             'symbol': token_mint, # PRZEKAZUJEMY TOKEN DO SNAJPERA
                             'pool_address': sym,
@@ -236,16 +245,18 @@ def zbadaj_rynek_hft():
                         })
                 else:
                     adjust_throttle(False)
-            
+
             if results:
                 zapisz_json_atomic(PLIK_SYGNALOW_ANALITYK, results)
-                try: publisher.send_json(results)
-                except Exception: pass
-                
+                try:
+                    publisher.send_json(results)
+                except Exception:
+                    pass
+
                 os.system('clear')
                 czas_str = datetime.now().strftime('%H:%M:%S')
                 ilosc_cached = len(katalog_wskaznikow)
-                
+
                 print(f"\033[96m🦅 SOKÓŁ V71.4 | 🕒 {czas_str} | TICK #{licznik_tickow} | SLEEP: {SLEEP_TIME:.1f}s | PAR: {len(results)}\033[0m")
                 print(f"📊 OHLCV CACHE ENGINE: Gotowe dane dla \033[92m{ilosc_cached}/{len(adresy_do_sledzenia)}\033[0m pul płynności")
                 print("-" * 65)
@@ -253,7 +264,7 @@ def zbadaj_rynek_hft():
                     wsk_hud = f"RSI: {r['rsi']:.1f}" if r['rsi'] != 50.0 else "\033[93mPobieram historię...\033[0m"
                     tag = "👶 NEW " if r.get('is_newborn') else "🔥 TICK: "
                     print(f"   {tag}{r['symbol'][:8]}... | Cena: {r['cena']:<10.6f} | Vol: ${r['vol_24h_usd']:,.0f} | {wsk_hud}")
-            
+
             time.sleep(SLEEP_TIME)
         except Exception as e:
             adjust_throttle(False)

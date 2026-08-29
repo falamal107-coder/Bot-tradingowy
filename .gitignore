@@ -1,0 +1,4 @@
+.log\n__pycache__
+*.log
+__pycache__/
+*.pyc

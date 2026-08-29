@@ -38,12 +38,13 @@ MAX_WIEK_BUNTU_SEC = 43200
 def wyslij_telegram(wiadomosc: str, klucz_alertu: str = ""):
     if klucz_alertu:
         ostatni = ostatnie_alerty.get(klucz_alertu, 0)
-        if time.time() - ostatni < COOLDOWN_ALERTU: return
+        if time.time() - ostatni < COOLDOWN_ALERTU:
+            return
         ostatnie_alerty[klucz_alertu] = time.time()
-        
+
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID: 
         return
-        
+
     def _send():
         try:
             telegram_session.post(
@@ -51,30 +52,37 @@ def wyslij_telegram(wiadomosc: str, klucz_alertu: str = ""):
                 data={"chat_id": TELEGRAM_CHAT_ID, "text": wiadomosc.replace('_', '\\_'), "parse_mode": "Markdown"}, 
                 timeout=10
             )
-        except Exception: pass
-            
+        except Exception:
+            pass
+
     threading.Thread(target=_send, daemon=True).start()
 
 def sprawdz_proces(plik_logu: str, zapasowy: str, max_wiek: int):
     plik = os.path.join(katalog_skryptu, plik_logu)
     plik_zap = os.path.join(katalog_skryptu, zapasowy) if zapasowy else None
     sciezka = plik_zap if not os.path.exists(plik) and plik_zap and os.path.exists(plik_zap) else plik
-    
-    if not os.path.exists(sciezka): return False, f"Brak logu"
+
+    if not os.path.exists(sciezka):
+        return False, f"Brak logu"
     try:
         wiek = time.time() - os.path.getmtime(sciezka)
-        if wiek > max_wiek: return False, f"Nieaktywny od {int(wiek)}s"
+        if wiek > max_wiek:
+            return False, f"Nieaktywny od {int(wiek)}s"
         return True, f"Aktywny ({int(wiek)}s temu)"
-    except OSError as e: return False, f"Błąd: {e}"
+    except OSError as e:
+        return False, f"Błąd: {e}"
 
 def sprawdz_wywiad():
     # 🛠️ NOWY SYSTEM PULSU: Sprawdzamy główny log Wywiadu, a nie ciężkie pliki danych
-    if not os.path.exists(PLIK_LOGU_WYWIAD): return False, "Brak logu pulsacyjnego (wywiad_defi.log)"
+    if not os.path.exists(PLIK_LOGU_WYWIAD):
+        return False, "Brak logu pulsacyjnego (wywiad_defi.log)"
     try:
         wiek = time.time() - os.path.getmtime(PLIK_LOGU_WYWIAD)
-        if wiek > 120: return False, f"Wywiad zawieszony (Brak pulsu od {int(wiek)}s)"
+        if wiek > 120:
+            return False, f"Wywiad zawieszony (Brak pulsu od {int(wiek)}s)"
         return True, f"Aktywny (Puls {int(wiek)}s temu)"
-    except OSError: return False, "Błąd odczytu pulsu"
+    except OSError:
+        return False, "Błąd odczytu pulsu"
 
 def patrol():
     wyslij_telegram("🐕 *WATCHDOG uruchomiony*\nMonitoruję sztab bojowy SOLANA DEFI.", "watchdog_start")
@@ -87,8 +95,9 @@ def patrol():
 
         teraz_ts = time.time()
         stare_klucze = [k for k, v in ostatnie_alerty.items() if teraz_ts - v > 3600]
-        for k in stare_klucze: del ostatnie_alerty[k]
-            
+        for k in stare_klucze:
+            del ostatnie_alerty[k]
+
         boty = [
             ("SNAJPER",  "snajper_activity.lock", "snajper_defi.log",      60),
             ("GENERAŁ",  "general_defi.log",      None,                   120),
@@ -117,18 +126,25 @@ def patrol():
                 if wiek_buntu > (MAX_WIEK_BUNTU_SEC - 1800):
                     print(f" 🚨 BUNT MASZYN | Aktywny od {int(wiek_buntu/3600)}h — utknął!")
                     wyslij_telegram("🚨 *BUNT MASZYN (KILLSWITCH) utknął!*\nSprawdź system.", "bunt_za_dlugi")
-                else: print(f" ⚠️  BUNT MASZYN | Aktywny (~{int((MAX_WIEK_BUNTU_SEC - wiek_buntu)/3600)} godzin do końca)")
-            else: print(f" ✅ BUNT MASZYN  | Nieaktywny (System odblokowany)")
-        except Exception as e: pass
+                else:
+                    print(f" ⚠️  BUNT MASZYN | Aktywny (~{int((MAX_WIEK_BUNTU_SEC - wiek_buntu)/3600)} godzin do końca)")
+            else:
+                print(f" ✅ BUNT MASZYN  | Nieaktywny (System odblokowany)")
+        except Exception as e:
+            pass
 
         print("=" * 65)
-        if not problemy: print(f" 💚 SYSTEM ZDROWY — Wszystkie boty aktywne on-chain")
+        if not problemy:
+            print(f" 💚 SYSTEM ZDROWY — Wszystkie boty aktywne on-chain")
         else:
             print(f" 🔴 PROBLEMY ({len(problemy)}):")
-            for p in problemy: print(f"   • {p}")
+            for p in problemy:
+                print(f"   • {p}")
         print(f"\n⏳ Sprawdzam za {INTERWAL_SPRAWDZENIA}s")
         time.sleep(INTERWAL_SPRAWDZENIA)
 
 if __name__ == "__main__":
-    try: patrol()
-    except KeyboardInterrupt: sys.exit(0)
+    try:
+        patrol()
+    except KeyboardInterrupt:
+        sys.exit(0)
